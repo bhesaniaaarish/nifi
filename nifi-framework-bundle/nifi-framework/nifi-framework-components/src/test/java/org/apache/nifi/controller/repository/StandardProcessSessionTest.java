@@ -33,6 +33,7 @@ import org.apache.nifi.controller.repository.metrics.PerformanceTracker;
 import org.apache.nifi.controller.status.FlowFileAvailability;
 import org.apache.nifi.controller.status.LoadBalanceStatus;
 import org.apache.nifi.flowfile.FlowFile;
+import org.apache.nifi.flowfile.attributes.CoreAttributes;
 import org.apache.nifi.groups.ProcessGroup;
 import org.apache.nifi.processor.ProcessSession;
 import org.apache.nifi.processor.Relationship;
@@ -54,8 +55,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -449,6 +454,27 @@ class StandardProcessSessionTest {
         verify(flowFileEventRepository).updateRepository(flowFileEventCaptor.capture());
         final ProcessSessionEvent flowFileEvent = flowFileEventCaptor.getValue();
         assertEquals(Map.of(COUNTER_NAME, COUNTER_DELTA * 3), flowFileEvent.getCounters());
+    }
+
+    @Test
+    void testRemoveAttributesRequiredAttributesRetained() {
+        setRepositoryContext();
+
+        final Set<String> requiredAttributes = Set.of(CoreAttributes.UUID.key(), CoreAttributes.FILENAME.key(), CoreAttributes.PATH.key());
+        final String removableAttribute = "removable";
+
+        final FlowFile created = session.putAttribute(session.create(), removableAttribute, removableAttribute);
+        final Map<String, String> expected = new HashMap<>(created.getAttributes());
+        expected.remove(removableAttribute);
+
+        final Set<String> keys = new HashSet<>(requiredAttributes);
+        keys.add(removableAttribute);
+        final FlowFile keysRemoved = session.removeAllAttributes(created, keys);
+        assertEquals(expected, keysRemoved.getAttributes());
+
+        final FlowFile updated = session.putAttribute(keysRemoved, removableAttribute, removableAttribute);
+        final FlowFile patternRemoved = session.removeAllAttributes(updated, Pattern.compile(".*"));
+        assertEquals(expected, patternRemoved.getAttributes());
     }
 
     @Test

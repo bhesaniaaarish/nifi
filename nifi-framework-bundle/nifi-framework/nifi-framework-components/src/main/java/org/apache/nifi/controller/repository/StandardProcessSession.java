@@ -2507,21 +2507,17 @@ public class StandardProcessSession implements ProcessSession, ProvenanceEventEn
             return flowFile;
         }
 
-        final StandardRepositoryRecord record = getRecord(flowFile);
-        final FlowFileRecord newFile = new StandardFlowFileRecord.Builder().fromFlowFile(record.getCurrent()).removeAttributes(keys).build();
-
         final Map<String, String> updatedAttrs = new HashMap<>();
         for (final String key : keys) {
             if (REQUIRED_ATTRIBUTES.contains(key)) {
                 continue;
             }
 
-            if (CoreAttributes.UUID.key().equals(key)) {
-                continue;
-            }
-
             updatedAttrs.put(key, null);
         }
+
+        final StandardRepositoryRecord record = getRecord(flowFile);
+        final FlowFileRecord newFile = new StandardFlowFileRecord.Builder().fromFlowFile(record.getCurrent()).removeAttributes(updatedAttrs.keySet()).build();
 
         record.setWorking(newFile, updatedAttrs, false);
         return newFile;
@@ -2533,15 +2529,10 @@ public class StandardProcessSession implements ProcessSession, ProvenanceEventEn
 
         flowFile = validateRecordState(flowFile);
         final StandardRepositoryRecord record = getRecord(flowFile);
-        final FlowFileRecord newFile = new StandardFlowFileRecord.Builder().fromFlowFile(record.getCurrent()).removeAttributes(keyPattern).build();
 
-        if (keyPattern == null) {
-            record.setWorking(newFile, false);
-        } else {
-            final Map<String, String> curAttrs = record.getCurrent().getAttributes();
-
-            final Map<String, String> removed = new HashMap<>();
-            for (final String key : curAttrs.keySet()) {
+        final Map<String, String> removed = new HashMap<>();
+        if (keyPattern != null) {
+            for (final String key : record.getCurrent().getAttributes().keySet()) {
                 if (REQUIRED_ATTRIBUTES.contains(key)) {
                     continue;
                 }
@@ -2550,7 +2541,12 @@ public class StandardProcessSession implements ProcessSession, ProvenanceEventEn
                     removed.put(key, null);
                 }
             }
+        }
 
+        final FlowFileRecord newFile = new StandardFlowFileRecord.Builder().fromFlowFile(record.getCurrent()).removeAttributes(removed.keySet()).build();
+        if (keyPattern == null) {
+            record.setWorking(newFile, false);
+        } else {
             record.setWorking(newFile, removed, false);
         }
 
