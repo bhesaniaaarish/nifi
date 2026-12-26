@@ -44,6 +44,8 @@ import org.apache.nifi.util.TestRunner;
 import org.apache.nifi.util.TestRunners;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -60,6 +62,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -805,6 +808,44 @@ public class TestMergeContent {
             assertArrayEquals("World!".getBytes(StandardCharsets.UTF_8), part3);
         }
         bundle.assertAttributeEquals(CoreAttributes.MIME_TYPE.key(), "application/tar");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    public void testTarKeepPathWithoutPath(final String path) throws IOException {
+        final MockFlowFile bundle = mergeKeepPath(MergeContent.MergeFormat.TAR, path);
+        try (final TarArchiveInputStream in = new TarArchiveInputStream(new ByteArrayInputStream(runner.getContentAsByteArray(bundle)), true)) {
+            final ArchiveEntry entry = in.getNextEntry();
+            assertNotNull(entry);
+            assertEquals("file.txt", entry.getName());
+        }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    public void testZipKeepPathWithoutPath(final String path) throws IOException {
+        final MockFlowFile bundle = mergeKeepPath(MergeContent.MergeFormat.ZIP, path);
+        try (final ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(runner.getContentAsByteArray(bundle)))) {
+            final ZipEntry entry = in.getNextEntry();
+            assertNotNull(entry);
+            assertEquals("file.txt", entry.getName());
+        }
+    }
+
+    private MockFlowFile mergeKeepPath(final MergeContent.MergeFormat mergeFormat, final String path) {
+        runner.setProperty(MergeContent.MAX_BIN_AGE, "1 sec");
+        runner.setProperty(MergeContent.MERGE_FORMAT, mergeFormat);
+        runner.setProperty(MergeContent.KEEP_PATH, "true");
+
+        final Map<String, String> attributes = new HashMap<>();
+        attributes.put(CoreAttributes.FILENAME.key(), "file.txt");
+        attributes.put(CoreAttributes.PATH.key(), path);
+        runner.enqueue("Hello".getBytes(StandardCharsets.UTF_8), attributes);
+        runner.run(2);
+
+        runner.assertTransferCount(MergeContent.REL_MERGED, 1);
+        runner.assertTransferCount(MergeContent.REL_FAILURE, 0);
+        return runner.getFlowFilesForRelationship(MergeContent.REL_MERGED).getFirst();
     }
 
     @Test
